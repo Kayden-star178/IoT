@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- La política definitiva viaja como encabezado HTTP (vercel.json); esta meta es la misma
+       política para pruebas locales con un servidor estático. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; img-src 'self' data:; media-src 'self' blob: mediastream:; connect-src 'self' https://cdn.jsdelivr.net https://storage.googleapis.com https://carro-iot-ketzenia.duckdns.org wss://carro-iot-ketzenia.duckdns.org http://localhost:8000 ws://localhost:8000; base-uri 'self'; form-action 'none'; object-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Laboratorio de visión por computadora: control por gestos de manos de un vehículo IoT.">
+  <title>Laboratorio CV · Vehículo IoT</title>
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+        integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+        integrity="sha384-XGjxtQfXaH2tnPFa9x+ruJTuLE3Aa6LhHSWRr1XeTyhezb4abCG4ccI5AkVDxqC+" crossorigin="anonymous">
+  <link rel="stylesheet" href="assets/css/app.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="barra">
+    <div class="container-xl d-flex flex-wrap align-items-center gap-2 py-2">
+      <a class="marca me-auto" href="./"><img src="assets/img/favicon.svg" alt="" width="28" height="28"> Laboratorio CV <span class="text-secondary fw-normal">· Vehículo IoT</span></a>
+      <ul class="indicadores" aria-label="Estado de los servicios">
+        <li id="ind-api" class="ind ind-neutro"><span class="ind-nombre">API</span> <span class="ind-valor">…</span></li>
+        <li id="ind-rds" class="ind ind-neutro"><span class="ind-nombre">RDS</span> <span class="ind-valor">Sin verificar</span></li>
+        <li id="ind-wss" class="ind ind-neutro"><span class="ind-nombre">WSS</span> <span class="ind-valor">Desconectado</span></li>
+        <li id="ind-sesion" class="ind ind-neutro"><span class="ind-nombre">Sesión</span> <span class="ind-valor">Sin sesión</span></li>
+        <li id="ind-modo" class="ind ind-info"><span class="ind-nombre">Modo</span> <span class="ind-valor">Simulación local</span></li>
+        <li id="ind-armado" class="ind ind-neutro"><span class="ind-nombre">Control</span> <span class="ind-valor">Desarmado</span></li>
+      </ul>
+    </div>
+  </header>
+
+  <main class="container-xl py-3">
+    <div id="aviso-simulador" class="alert alert-warning py-2" hidden>
+      <i class="bi bi-cpu"></i> <strong>Modo simulador:</strong> la cámara y el modelo están sustituidos por manos sintéticas
+      (parámetro <code>?simulador=1</code>). Úsalo solo para pruebas.
+    </div>
+
+    <div class="row g-3">
+      <!-- ================= Cámara ================= -->
+      <section class="col-lg-7" aria-labelledby="t-camara">
+        <div class="tarjeta">
+          <h2 id="t-camara" class="h6 mb-2"><i class="bi bi-camera-video"></i> Cámara y seguimiento de manos</h2>
+          <div class="escenario" id="escenario">
+            <video id="video" playsinline muted></video>
+            <canvas id="lienzo" width="640" height="480" aria-label="Puntos de las manos detectadas"></canvas>
+            <p id="escenario-vacio" class="escenario-vacio"><span>Cámara apagada. Pulsa <strong>Iniciar cámara</strong>; el video se procesa solo en este navegador y no se graba ni se envía.</span></p>
+          </div>
+          <div class="d-flex flex-wrap gap-2 mt-2">
+            <button id="btn-camara" class="btn btn-primary btn-sm" type="button"><i class="bi bi-play-fill"></i> Iniciar cámara</button>
+            <button id="btn-apagar" class="btn btn-outline-secondary btn-sm" type="button" disabled><i class="bi bi-stop-fill"></i> Detener cámara</button>
+            <button id="btn-calibrar" class="btn btn-outline-primary btn-sm" type="button" disabled><i class="bi bi-bullseye"></i> Calibrar centro (mano izquierda abierta)</button>
+            <span id="estado-modelo" class="small text-secondary align-self-center">Modelo sin cargar</span>
+          </div>
+
+          <div id="panel-simulador" class="simulador mt-2" hidden>
+            <div class="row g-2 small">
+              <div class="col-sm-3"><label class="form-label mb-0" for="sim-izq">Mano izquierda</label>
+                <select id="sim-izq" class="form-select form-select-sm">
+                  <option value="ninguna">Ninguna</option><option value="abierta">Abierta</option><option value="puno">Puño</option>
+                </select></div>
+              <div class="col-sm-3"><label class="form-label mb-0" for="sim-giro">Giro (°) <output id="sim-giro-v">0</output></label>
+                <input id="sim-giro" type="range" class="form-range" min="-60" max="60" value="0"></div>
+              <div class="col-sm-3"><label class="form-label mb-0" for="sim-avance">Avance (°) <output id="sim-avance-v">0</output></label>
+                <input id="sim-avance" type="range" class="form-range" min="-60" max="60" value="0"></div>
+              <div class="col-sm-3"><label class="form-label mb-0" for="sim-der">Mano derecha</label>
+                <select id="sim-der" class="form-select form-select-sm">
+                  <option value="ninguna">Ninguna</option><option value="abierta">Abierta</option><option value="puno">Puño</option>
+                  <option value="indice">Índice</option><option value="v">Índice + medio</option>
+                  <option value="pulgar_izq">Pulgar a la izquierda</option><option value="pulgar_der">Pulgar a la derecha</option>
+                  <option value="pinza">Pinza</option>
+                </select></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tarjeta mt-3">
+          <h2 class="h6 mb-2"><i class="bi bi-hand-index"></i> Lectura de gestos</h2>
+          <dl class="lectura">
+            <dt>Mano izquierda <span class="text-secondary">(desplazamiento)</span></dt><dd id="lectura-izq">no detectada</dd>
+            <dt>Ajuste respecto al centro</dt><dd id="metricas-izq">—</dd>
+            <dt>Mano derecha <span class="text-secondary">(mecanismos)</span></dt><dd id="lectura-der">no detectada</dd>
+            <dt>Propuesta</dt><dd id="propuesta" data-tipo="SIN_MANOS">SIN_MANOS</dd>
+          </dl>
+          <div class="d-flex align-items-center gap-2 small">
+            <span>Estabilidad</span>
+            <div class="progress flex-grow-1" role="progressbar" aria-label="Estabilidad del gesto" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div id="barra-estable" class="progress-bar"></div>
+            </div>
+            <span id="fps" class="text-secondary">— fps</span>
+          </div>
+          <p class="small text-secondary mb-0 mt-1">«Heurística» mide qué tan claro es el gesto según los umbrales; «lateralidad» es la confianza
+            del modelo al clasificar izquierda/derecha. Ninguna de las dos es una probabilidad de que el comando sea correcto.</p>
+        </div>
+      </section>
+
+      <!-- ================= Control ================= -->
+      <section class="col-lg-5" aria-labelledby="t-control">
+        <div class="tarjeta">
+          <h2 id="t-control" class="h6 mb-2"><i class="bi bi-shield-check"></i> Control seguro · unidad <span id="unidad">—</span></h2>
+          <button id="btn-detener" class="btn btn-danger w-100 btn-detener" type="button">
+            <i class="bi bi-stop-circle-fill"></i> DETENER <small>(Espacio / Esc)</small>
+          </button>
+          <div class="d-flex flex-wrap gap-2 mt-2">
+            <button id="btn-armar" class="btn btn-success btn-sm" type="button"><i class="bi bi-unlock"></i> Armar</button>
+            <button id="btn-desarmar" class="btn btn-outline-secondary btn-sm" type="button" disabled><i class="bi bi-lock"></i> Desarmar</button>
+            <div class="form-check form-switch ms-auto mb-0 align-self-center">
+              <input class="form-check-input" type="checkbox" role="switch" id="sw-real" disabled>
+              <label class="form-check-label small" for="sw-real">Envío real a la API</label>
+            </div>
+          </div>
+          <ul id="requisitos" class="requisitos small mt-2" aria-label="Requisitos para el envío real">
+            <li data-req="sesion">Sesión iniciada</li>
+            <li data-req="api">API en línea</li>
+            <li data-req="wss">WSS en línea</li>
+            <li data-req="catalogo">Catálogo de la unidad validado</li>
+            <li data-req="calibrado">Centro calibrado</li>
+          </ul>
+          <p class="small text-secondary mb-0">Sin estos requisitos todo queda en <strong>simulación local</strong>: se muestra qué comando se enviaría, sin enviarlo.
+            Este laboratorio <strong>no garantiza la detención física</strong>: eso depende del watchdog del dispositivo.</p>
+        </div>
+
+        <div class="tarjeta mt-3">
+          <h2 class="h6 mb-2"><i class="bi bi-diagram-3"></i> Último comando</h2>
+          <ol class="etapas">
+            <li data-etapa="gesto" data-estado="pendiente"><span class="etapa-nombre">1 · Gesto confirmado</span><span class="etapa-detalle">—</span></li>
+            <li data-etapa="solicitud" data-estado="pendiente"><span class="etapa-nombre">2 · Solicitud</span><span class="etapa-detalle">—</span></li>
+            <li data-etapa="http" data-estado="pendiente"><span class="etapa-nombre">3 · HTTP aceptado</span><span class="etapa-detalle">—</span></li>
+            <li data-etapa="evento" data-estado="pendiente"><span class="etapa-nombre">4 · Evento WSS recibido</span><span class="etapa-detalle">—</span></li>
+          </ol>
+          <p class="small text-secondary mb-0">El evento confirma que el servidor registró y difundió el comando. <strong>No</strong> confirma movimiento físico.</p>
+        </div>
+
+        <div class="tarjeta mt-3">
+          <h2 class="h6 mb-2"><i class="bi bi-person-lock"></i> Sesión</h2>
+          <form id="form-login" class="row g-2" autocomplete="on" novalidate>
+            <div class="col-12"><label class="form-label small mb-0" for="email">Correo</label>
+              <input id="email" class="form-control form-control-sm" type="email" autocomplete="username" required maxlength="120"></div>
+            <div class="col-12"><label class="form-label small mb-0" for="password">Contraseña</label>
+              <input id="password" class="form-control form-control-sm" type="password" autocomplete="current-password" required maxlength="128"></div>
+            <div class="col-12 d-flex gap-2">
+              <button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-box-arrow-in-right"></i> Iniciar sesión</button>
+            </div>
+          </form>
+          <div id="sesion-activa" hidden>
+            <p class="small mb-2">Sesión de <strong id="sesion-nombre">—</strong> (<span id="sesion-rol">—</span>).</p>
+            <div class="d-flex flex-wrap gap-2">
+              <button id="btn-wss" class="btn btn-outline-primary btn-sm" type="button"><i class="bi bi-broadcast"></i> Reconectar WSS</button>
+              <button id="btn-salir" class="btn btn-outline-secondary btn-sm" type="button"><i class="bi bi-box-arrow-right"></i> Cerrar sesión</button>
+            </div>
+          </div>
+          <p class="small text-secondary mt-2 mb-0">La contraseña solo se usa para pedir la sesión; se guarda únicamente el token de sesión en esta pestaña.</p>
+        </div>
+
+        <details class="tarjeta mt-3">
+          <summary class="h6 mb-0">Ajustes de sensibilidad</summary>
+          <div class="row g-2 small mt-1">
+            <div class="col-6"><label class="form-label mb-0" for="aj-estable">Estable (ms)</label><input id="aj-estable" class="form-control form-control-sm" type="number" min="100" max="2000" step="50" value="250"></div>
+            <div class="col-6"><label class="form-label mb-0" for="aj-perdida">Pérdida → DETENER (ms)</label><input id="aj-perdida" class="form-control form-control-sm" type="number" min="100" max="1000" step="50" value="200"></div>
+            <div class="col-6"><label class="form-label mb-0" for="aj-giro">Giro activa (°)</label><input id="aj-giro" class="form-control form-control-sm" type="number" min="10" max="60" step="1" value="25"></div>
+            <div class="col-6"><label class="form-label mb-0" for="aj-avance">Avance activa (°)</label><input id="aj-avance" class="form-control form-control-sm" type="number" min="10" max="60" step="1" value="25"></div>
+            <div class="col-12"><label class="form-label mb-0" for="aj-modo">Adelante/atrás por</label>
+              <select id="aj-modo" class="form-select form-select-sm"><option value="inclinacion">Inclinación de la mano hacia la cámara</option><option value="altura">Altura de la mano (subir/bajar)</option></select></div>
+          </div>
+          <p class="small text-secondary mb-0 mt-1">La liberación es 10° menor que la activación (histéresis). Cambiar el modo pide calibrar de nuevo.</p>
+        </details>
+      </section>
+    </div>
+
+    <section class="tarjeta mt-3" aria-labelledby="t-consola">
+      <h2 id="t-consola" class="h6 mb-2"><i class="bi bi-terminal"></i> Consola de eventos</h2>
+      <ul id="consola" class="consola" aria-live="polite"></ul>
+    </section>
+
+    <section class="tarjeta mt-3" aria-labelledby="t-gestos">
+      <h2 id="t-gestos" class="h6 mb-2"><i class="bi bi-table"></i> Tabla de gestos</h2>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead><tr><th>Mano</th><th>Gesto</th><th>Comando</th><th>Tipo</th></tr></thead>
+          <tbody>
+            <tr><td>Izquierda abierta</td><td>Inclinar dedos hacia la cámara</td><td>ADELANTE</td><td>Movimiento</td></tr>
+            <tr><td>Izquierda abierta</td><td>Inclinar dedos hacia atrás</td><td>ATRAS</td><td>Movimiento</td></tr>
+            <tr><td>Izquierda abierta</td><td>Inclinar hacia tu izquierda / derecha</td><td>GIRAR_IZQUIERDA / GIRAR_DERECHA</td><td>Movimiento</td></tr>
+            <tr><td>Izquierda</td><td>Abierta al centro o puño</td><td>— (neutro: detiene el movimiento activo)</td><td>Neutro</td></tr>
+            <tr><td>Derecha</td><td>Solo índice</td><td>SUBIR_BRAZO</td><td>Mecanismo</td></tr>
+            <tr><td>Derecha</td><td>Índice + medio (V)</td><td>BAJAR_BRAZO</td><td>Mecanismo</td></tr>
+            <tr><td>Derecha</td><td>Solo pulgar a tu izquierda / derecha</td><td>GIRAR_CABINA_IZQUIERDA / GIRAR_CABINA_DERECHA</td><td>Mecanismo</td></tr>
+            <tr><td>Derecha</td><td>Pinza pulgar–índice</td><td>LUZ (una vez por gesto)</td><td>Pulso</td></tr>
+            <tr><td>Derecha</td><td>Abierta o puño</td><td>— (neutro)</td><td>Neutro</td></tr>
+            <tr class="table-danger"><td>Ambas</td><td>Dos puños</td><td>DETENER inmediato</td><td>Paro</td></tr>
+            <tr class="table-danger"><td>Ambas</td><td>Movimiento + mecanismo a la vez</td><td>DETENER inmediato (conflicto)</td><td>Paro</td></tr>
+            <tr class="table-warning"><td>—</td><td>Sin manos o gesto ambiguo ≥ 200 ms</td><td>DETENER</td><td>Paro</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="container-xl py-3 small text-secondary">
+    Laboratorio de visión por computadora · Implementación de soluciones IoT · TecNM Pachuca ·
+    Desarrollado por <strong>Ketzenia Irene Godinez Olivo</strong>.
+    Seguimiento de manos: MediaPipe Tasks Vision 1.3.0 (Apache-2.0).
+  </footer>
+</body>
+</html>
